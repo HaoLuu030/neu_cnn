@@ -26,10 +26,13 @@ jobs:
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
 
+      - name: Prepare frontend and test images
+        run: python3 scripts/prepare_pages.py site
+
       - name: Upload frontend
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./frontend
+          path: ./site
 
       - name: Deploy to GitHub Pages
         id: deployment

@@ -5,6 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Timer
+from tempfile import TemporaryDirectory
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent
@@ -37,7 +38,10 @@ if __name__ == '__main__':
         Timer(.6, lambda: webbrowser.open('http://127.0.0.1:8000/')).start()
         uvicorn.Server(config).run(sockets=[sock])
         raise SystemExit(0)
-    handler = partial(Handler, directory=str(ROOT / 'frontend'))
+    preview = TemporaryDirectory()
+    site = Path(preview.name) / 'site'
+    subprocess.run([sys.executable, str(ROOT / 'scripts/prepare_pages.py'), str(site)], check=True)
+    handler = partial(Handler, directory=str(site))
     try:
         server = ThreadingHTTPServer(('127.0.0.1', 8000), handler)
     except OSError:
@@ -51,3 +55,4 @@ if __name__ == '__main__':
         print('\nStopped.')
     finally:
         server.server_close()
+        preview.cleanup()
