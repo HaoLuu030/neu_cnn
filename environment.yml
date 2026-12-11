@@ -1,0 +1,10 @@
+name: neu-cnn
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - -r backend/requirements.txt
+      - torch==2.10.0
+      - httpx==0.28.1

@@ -1,0 +1,17 @@
+{
+  "dataset": "dataset/yolo/images/test",
+  "models": {
+    "baseline": {
+      "mode": "yolo",
+      "checkpoint": "runs/yolo11n_no_mosaic_no_hsv_50ep/weights/best.pt",
+      "classes": [
+        "crazing",
+        "inclusion",
+        "patches",
+        "pitted_surface",
+        "rolled-in_scale",
+        "scratches"
+      ]
+    }
+  }
+}

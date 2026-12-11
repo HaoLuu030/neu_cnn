@@ -1,0 +1,45 @@
+# Local Python and Conda environments
+.venv/
+.conda/
+
+# Python bytecode, tool caches, and test coverage
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Training artifacts and local backups
+/runs/
+/backup/
+/notebooks/runs/
+/notebooks/datasets/
+.ipynb_checkpoints/
+*.pt
+*.pth
+models/
+
+# Keep only the dashboard test images from the dataset
+/dataset/*
+!/dataset/yolo/
+/dataset/yolo/*
+!/dataset/yolo/images/
+/dataset/yolo/images/*
+!/dataset/yolo/images/test/
+/dataset/yolo/images/test/*
+!/dataset/yolo/images/test/*.jpg
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+
+# Editor and operating system files
+.idea/
+.vscode/*.local.json
+.DS_Store
+Thumbs.db
+Desktop.ini
