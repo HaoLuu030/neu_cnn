@@ -3,6 +3,20 @@
   'use strict';
   const $=id=>document.getElementById(id), classes=['cr','gg','in','pa','ps','rp','rs','sc','sp'];
   const served=location.protocol!=='file:';let apiMode='offline',scene, samples=[],queue=[],active=null,staged=null,history=[],running=false,loading=false,generation=0,lastTime=performance.now();
+  const apiOrigin = location.hostname === 'haoluu030.github.io'
+    ? 'https://install-pharmacy-apache-everything.trycloudflare.com'
+    : '';
+  async function inspectionSamples() {
+    const batch = await request(apiOrigin + '/api/samples');
+    if (!apiOrigin) return batch;
+    const manifest = await request('./samples.json');
+    const images = new Map(manifest.map(sample => [sample.id, sample.image_url]));
+    return batch.map(sample => {
+      const image_url = images.get(sample.id);
+      if (!image_url) throw Error('Sample missing from the published test images');
+      return {...sample, image_url};
+    });
+  }
   function text(id,value){$(id).textContent=value;}
   function status(value){text('status',value);}
   async function localSamples(){
@@ -26,7 +40,7 @@
   }
   async function request(path,options){const response=await fetch(path,options);if(!response.ok)throw Error(`API returned ${response.status}`);return response.json();}
   // This is the only integration seam: keep this contract when connecting PyTorch.
-  const inspectionService={async predict(sample){if(apiMode==='real'||apiMode==='mock')return request('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sample_id:sample.id})});return {sample_id:sample.id,mode:'simulation',predicted_class:null,confidence:null,true_class:null,latency_ms:null};}};
+  const inspectionService={async predict(sample){if(apiMode==='real'||apiMode==='mock')return request(apiOrigin + '/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sample_id:sample.id})});return {sample_id:sample.id,mode:'simulation',predicted_class:null,confidence:null,true_class:null,latency_ms:null};}};
   function renderSamples(){ $('samples').replaceChildren();for(const s of samples){const b=document.createElement('button');b.className='sample'+(s.state==='ready'?'':' used');b.dataset.id=s.id;b.disabled=s.state!=='ready'||loading;b.draggable=!b.disabled;const grip=document.createElement('i');grip.className='grip';grip.textContent='⠿';const img=new Image();img.src=s.image_url;img.alt=`Steel surface ${s.name}`;img.draggable=false;const info=document.createElement('span');const title=document.createElement('b');title.textContent=s.name;const label=document.createElement('small');label.textContent=({ready:'○ Ready',queued:'• Queued',moving:'→ In transit',scanning:'◉ Inspecting',done:'✓ Inspected',error:'! Error'})[s.state];info.append(title,label);b.append(grip,img,info);b.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',s.id);e.dataTransfer.effectAllowed='copy';});b.addEventListener('click',()=>enqueue(s.id));$('samples').append(b);} }
   function renderQueue(){text('queue-count',`${queue.length} waiting${active?' · 1 active':''}`);$('queue').replaceChildren();if(!queue.length){const el=document.createElement('span');el.className='empty';el.textContent='No samples waiting';$('queue').append(el);}for(const s of queue){const el=document.createElement('span');el.className='queue-chip';el.textContent=s.name;$('queue').append(el);}}
   let liveBatch = false;
@@ -76,7 +90,7 @@
     text('truth',last?.true_class?.toUpperCase()??'—');text('latency',last?.latency_ms==null?'—':`${last.latency_ms.toFixed(1)} ms`);text('count',history.length);const real=history.filter(r=>r.mode==='real'&&r.true_class!=null);text('correct',real.length?`${real.filter(r=>r.true_class===r.predicted_class).length} / ${real.length}`:'—');$('bars').replaceChildren();for(const c of classes){const n=history.reduce((total,r)=>total+(r.detections?r.detections.filter(d=>d.class===c).length:Number(r.predicted_class===c)),0),bar=document.createElement('div');bar.className='bar';const number=document.createElement('span');number.textContent=n;const fill=document.createElement('i');fill.style.height=`${Math.max(2,52*n/Math.max(1,n,history.length))}px`;const name=document.createElement('span');name.textContent=({crazing:'CR',inclusion:'IN',patches:'PA',pitted_surface:'PS','rolled-in_scale':'RS',scratches:'SC'})[c]??c.toUpperCase();bar.append(number,fill,name);$('bars').append(bar);} $('history').replaceChildren();if(!history.length)$('history').textContent='No inspections yet.';for(const r of [...history].reverse()){const row=document.createElement('button');row.type='button';row.className='history-row';row.setAttribute('aria-haspopup','dialog');row.addEventListener('click',()=>openInspection(r));const name=document.createElement('b');name.textContent=r.name;const result=document.createElement('span');result.textContent=r.detections?`${r.detections.length} detected`:r.predicted_class?`${r.predicted_class.toUpperCase()} · ${r.mode==='mock'?'MOCK':r.true_class==null?'CNN':r.true_class===r.predicted_class?'Correct':'Incorrect'}`:'Transport complete';row.append(name,result);$('history').append(row);}}
   function clearConveyor(){stopAfterPlate=false;liveBatch=false;generation++;running=false;if(active)scene?.removeProduct(active.mesh);if(staged)scene?.removeProduct(staged.mesh);active=null;staged=null;queue=[];samples.forEach(s=>s.state='ready');render();renderResults();status('Ready to load samples');}
   function reset(){history=[];clearConveyor();}
-  async function loadSamples(){if(loading)return;clearConveyor();loading=true;renderControls();try{const pool=apiMode==='offline'?await localSamples():await request('/api/samples');samples=pool.map(s=>({...s,name:apiMode==='offline'?s.name:s.id.slice(0,8).toUpperCase(),state:'ready'}));status(samples.length?'Ready to load samples':'No sample images found');}catch(e){samples=[];status(e.message);}finally{loading=false;render();renderResults();}}
+  async function loadSamples(){if(loading)return;clearConveyor();loading=true;renderControls();try{const pool=apiMode==='offline'?await localSamples():await inspectionSamples();samples=pool.map(s=>({...s,name:apiMode==='offline'?s.name:s.id.slice(0,8).toUpperCase(),state:'ready'}));status(samples.length?'Ready to load samples':'No sample images found');}catch(e){samples=[];status(e.message);}finally{loading=false;render();renderResults();}}
   function begin(){if(!scene||running||(!queue.length&&!active)||active?.phase==='error')return;stopAfterPlate=false;running=true;status(active?`Resuming ${active.sample.name}`:'Production running');renderControls();}
   function feedNextReady() {
     if (active || queue.length) return;
@@ -114,7 +128,7 @@
             status(stopAfterPlate ? 'Stopped' : '✓ Batch complete');
             stopAfterPlate=false;
           }render();}}}}scene?.render(dt,running&&!!active&&['in','out'].includes(active.phase),!!active&&active.phase==='scan');requestAnimationFrame(tick);}
-  async function init(){try{scene=createFactoryScene($('scene'));}catch(e){status(e.message);$('start').disabled=true;console.error(e);return;}if(served){try{const r=await fetch('/api/health');if(r.ok){const h=await r.json();if(['real','mock'].includes(h.mode)){apiMode=h.mode;if(h.mode==='real' && h.models?.find(m=>m.id==='baseline')?.mode==='yolo'){
+  async function init(){try{scene=createFactoryScene($('scene'));}catch(e){status(e.message);$('start').disabled=true;console.error(e);return;}if(served){try{const r=await fetch(apiOrigin + '/api/health');if(r.ok){const h=await r.json();if(['real','mock'].includes(h.mode)){apiMode=h.mode;if(h.mode==='real' && h.models?.find(m=>m.id==='baseline')?.mode==='yolo'){
           const detector=h.models.find(m=>m.id==='baseline');
           classes.splice(0,classes.length,...detector.classes);
           text('class-count',classes.length+' classes');
