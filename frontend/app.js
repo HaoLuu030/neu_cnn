@@ -39,13 +39,52 @@
     return pool.slice(0,5);
   }
   async function request(path,options){const response=await fetch(path,options);if(!response.ok)throw Error(`API returned ${response.status}`);return response.json();}
+  const checkpointSelect = $('checkpoint');
+  const checkpointLabels = new Map();
+  let selectedCheckpoint = 'baseline';
+
+  function configureCheckpoints(models) {
+    checkpointSelect.replaceChildren();
+    for (const model of models.filter(item => item.mode === 'yolo')) {
+      const label = model.label ?? (model.id === 'baseline' ? 'YOLO11n baseline' : model.id);
+      checkpointLabels.set(model.id, label);
+      const option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = label;
+      checkpointSelect.append(option);
+    }
+    checkpointSelect.value = selectedCheckpoint;
+    $('checkpoint-control').hidden = false;
+    text('model', checkpointLabels.get(selectedCheckpoint));
+  }
+
+  checkpointSelect.addEventListener('change', () => {
+    selectedCheckpoint = checkpointSelect.value;
+    text('model', checkpointLabels.get(selectedCheckpoint));
+  });
+
   // This is the only integration seam: keep this contract when connecting PyTorch.
-  const inspectionService={async predict(sample){if(apiMode==='real'||apiMode==='mock')return request(apiOrigin + '/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sample_id:sample.id})});return {sample_id:sample.id,mode:'simulation',predicted_class:null,confidence:null,true_class:null,latency_ms:null};}};
+  const inspectionService = {
+    async predict(sample, model = selectedCheckpoint, signal) {
+      if (apiMode === 'real' || apiMode === 'mock') {
+        return request(apiOrigin + '/api/predict', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({sample_id: sample.id, model}),
+          signal,
+        });
+      }
+      return {sample_id: sample.id, mode: 'simulation', predicted_class: null,
+        confidence: null, true_class: null, latency_ms: null};
+    },
+  };
   function renderSamples(){ $('samples').replaceChildren();for(const s of samples){const b=document.createElement('button');b.className='sample'+(s.state==='ready'?'':' used');b.dataset.id=s.id;b.disabled=s.state!=='ready'||loading;b.draggable=!b.disabled;const grip=document.createElement('i');grip.className='grip';grip.textContent='⠿';const img=new Image();img.src=s.image_url;img.alt=`Steel surface ${s.name}`;img.draggable=false;const info=document.createElement('span');const title=document.createElement('b');title.textContent=s.name;const label=document.createElement('small');label.textContent=({ready:'○ Ready',queued:'• Queued',moving:'→ In transit',scanning:'◉ Inspecting',done:'✓ Inspected',error:'! Error'})[s.state];info.append(title,label);b.append(grip,img,info);b.addEventListener('dragstart',e=>{e.dataTransfer.setData('text/plain',s.id);e.dataTransfer.effectAllowed='copy';});b.addEventListener('click',()=>enqueue(s.id));$('samples').append(b);} }
   function renderQueue(){text('queue-count',`${queue.length} waiting${active?' · 1 active':''}`);$('queue').replaceChildren();if(!queue.length){const el=document.createElement('span');el.className='empty';el.textContent='No samples waiting';$('queue').append(el);}for(const s of queue){const el=document.createElement('span');el.className='queue-chip';el.textContent=s.name;$('queue').append(el);}}
   let liveBatch = false;
   let stopAfterPlate = false;
-  function renderControls(){ $('live').disabled=loading||!scene||active?.phase==='error';text('live',liveBatch?'Stop live simulation':'▶ Live simulation'); $('start').disabled=loading||running||(!queue.length&&!active)||active?.phase==='error'||!scene;$('pause').disabled=!running;$('random').disabled=loading;$('reset').disabled=loading; }
+  function renderControls(){ $('live').disabled=loading||!scene||active?.phase==='error';text('live',liveBatch?'Stop live simulation':'▶ Live simulation'); $('start').disabled=loading||running||(!queue.length&&!active)||active?.phase==='error'||!scene;$('pause').disabled=!running;$('random').disabled=loading;$('reset').disabled=loading;
+    checkpointSelect.disabled = loading || running || Boolean(active) || checkpointLabels.size < 2;
+  }
   function render(){if(scene){if(staged&&(!queue.length||active||staged.id!==queue[0].id)){scene.removeProduct(staged.mesh);staged=null;}if(!active&&queue.length&&!staged){staged={id:queue[0].id,mesh:scene.createProduct(queue[0])};}}renderSamples();renderQueue();renderControls();}
   function enqueue(id){const s=samples.find(s=>s.id===id);if(!s||s.state!=='ready'||loading||!scene)return;s.state='queued';queue.push(s);render();if(!running)status(`${queue.length} queued — press Start`);}
   const viewport=$('viewport');viewport.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';viewport.classList.add('over');});viewport.addEventListener('dragleave',e=>{if(!viewport.contains(e.relatedTarget))viewport.classList.remove('over');});viewport.addEventListener('drop',e=>{e.preventDefault();viewport.classList.remove('over');enqueue(e.dataTransfer.getData('text/plain'));});
@@ -84,7 +123,9 @@
     if (last) $('latest-image').src = last.image_url;
     text('prediction', top?.class ?? last?.predicted_class?.toUpperCase() ??
       (detections ? 'No defects detected' : '—'));
-    text('latest-id', last ? `${last.name} · ${detections ? 'YOLO11n' : last.mode === 'real' ? 'CNN' : last.mode === 'mock' ? 'Mock' : 'Simulation only'}` : 'Waiting for sample');
+    const modelLabel = detections ? checkpointLabels.get(last.model) ?? 'YOLO'
+      : last?.mode === 'real' ? 'CNN' : last?.mode === 'mock' ? 'Mock' : 'Simulation only';
+    text('latest-id', last ? `${last.name} · ${modelLabel}` : 'Waiting for sample');
     text('confidence', confidence == null ? '—' : `${(confidence * 100).toFixed(1)}%`);
     $('confidence-bar').style.width = `${(confidence ?? 0) * 100}%`;
     text('truth',last?.true_class?.toUpperCase()??'—');text('latency',last?.latency_ms==null?'—':`${last.latency_ms.toFixed(1)} ms`);text('count',history.length);const real=history.filter(r=>r.mode==='real'&&r.true_class!=null);text('correct',real.length?`${real.filter(r=>r.true_class===r.predicted_class).length} / ${real.length}`:'—');$('bars').replaceChildren();for(const c of classes){const n=history.reduce((total,r)=>total+(r.detections?r.detections.filter(d=>d.class===c).length:Number(r.predicted_class===c)),0),bar=document.createElement('div');bar.className='bar';const number=document.createElement('span');number.textContent=n;const fill=document.createElement('i');fill.style.height=`${Math.max(2,52*n/Math.max(1,n,history.length))}px`;const name=document.createElement('span');name.textContent=({crazing:'CR',inclusion:'IN',patches:'PA',pitted_surface:'PS','rolled-in_scale':'RS',scratches:'SC'})[c]??c.toUpperCase();bar.append(number,fill,name);$('bars').append(bar);} $('history').replaceChildren();if(!history.length)$('history').textContent='No inspections yet.';for(const r of [...history].reverse()){const row=document.createElement('button');row.type='button';row.className='history-row';row.setAttribute('aria-haspopup','dialog');row.addEventListener('click',()=>openInspection(r));const name=document.createElement('b');name.textContent=r.name;const result=document.createElement('span');result.textContent=r.detections?`${r.detections.length} detected`:r.predicted_class?`${r.predicted_class.toUpperCase()} · ${r.mode==='mock'?'MOCK':r.true_class==null?'CNN':r.true_class===r.predicted_class?'Correct':'Incorrect'}`:'Transport complete';row.append(name,result);$('history').append(row);}}
@@ -132,27 +173,97 @@
           const detector=h.models.find(m=>m.id==='baseline');
           classes.splice(0,classes.length,...detector.classes);
           text('class-count',classes.length+' classes');
-          text('connection','● YOLO CONNECTED');text('model','YOLO11n');
-          text('backend-status','● YOLO11n connected');text('footer-note','Live defect detection');
+          configureCheckpoints(h.models);
+          text('connection','● YOLO CONNECTED');
+          text('backend-status','● YOLO connected');text('footer-note','Live defect detection');
           for(const id of ['truth','correct']) $(id).parentElement.style.display='none';
         }else if(h.mode==='real'){text('connection','● CNN CONNECTED');$('connection').classList.add('real');$('backend-status').classList.add('real');text('model','PyTorch CNN');$('backend-status').innerHTML='● CNN connected <small>FastAPI · PyTorch inference</small>';text('footer-note','Real CNN mode — predictions from configured model.');}else{text('connection','● MOCK API MODE');text('model','Mock adapter');$('backend-status').innerHTML='○ Mock API <small>Not actual AI predictions</small>';text('footer-note','Mock predictions are synthetic, not research results.');}}}}catch{ /* Offline mode is intentional; no backend required. */ }}await loadSamples();requestAnimationFrame(tick);}
   const inspectionView = $('inspection-view');
-  function openInspection(result) {
-    if (!result) return;
+  const comparisonSelect = $('comparison-checkpoint');
+  const comparisonButton = $('run-comparison');
+  let comparisonInspection = null;
+  let comparisonRequest = null;
+
+  function renderInspectionFrame(result, frame, photo, boxes) {
     const width = result.width || 200;
     const height = result.height || 200;
-    $('inspection-title').textContent = result.name;
-    $('large-frame').setAttribute('viewBox', `0 0 ${width} ${height}`);
-    const photo = $('large-image');
+    frame.setAttribute('viewBox', `0 0 ${width} ${height}`);
     photo.setAttribute('href', result.image_url);
     photo.setAttribute('width', width);
     photo.setAttribute('height', height);
-    inspectionView.showModal();
-    renderBoxes(result, $('large-boxes'));
+    renderBoxes(result, boxes);
   }
+
+  function openInspection(result) {
+    if (!result) return;
+    comparisonRequest?.abort();
+    comparisonRequest = null;
+    comparisonInspection = result;
+    const label = checkpointLabels.get(result.model);
+    text('inspection-title', result.name);
+    text('original-checkpoint', label ? `Original · ${label}` : 'Original inspection');
+    comparisonSelect.replaceChildren();
+    if (result.mode === 'real' && Array.isArray(result.detections) && result.sample_id && label) {
+      for (const [id, name] of checkpointLabels) {
+        if (id === result.model) continue;
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = name;
+        comparisonSelect.append(option);
+      }
+    }
+    const canCompare = comparisonSelect.options.length > 0;
+    $('comparison-controls').hidden = !canCompare;
+    $('comparison-panel').hidden = !canCompare;
+    inspectionView.classList.toggle('comparing', canCompare);
+    comparisonSelect.disabled = !canCompare;
+    comparisonButton.disabled = !canCompare;
+    text('comparison-title', 'Comparison');
+    text('comparison-status', '');
+    renderInspectionFrame(result, $('large-frame'), $('large-image'), $('large-boxes'));
+    if (canCompare) {
+      renderInspectionFrame({...result, detections: []}, $('comparison-frame'),
+        $('comparison-image'), $('comparison-boxes'));
+    }
+    inspectionView.showModal();
+  }
+
+  comparisonButton.addEventListener('click', async () => {
+    const original = comparisonInspection;
+    const model = comparisonSelect.value;
+    if (!original || !model || comparisonButton.disabled) return;
+    const controller = new AbortController();
+    comparisonRequest = controller;
+    comparisonSelect.disabled = true;
+    comparisonButton.disabled = true;
+    text('comparison-status', 'Running comparison…');
+    try {
+      const prediction = await inspectionService.predict({id: original.sample_id}, model, controller.signal);
+      if (controller.signal.aborted || !inspectionView.open || comparisonInspection !== original) return;
+      const result = {...prediction, image_url: original.image_url};
+      renderInspectionFrame(result, $('comparison-frame'), $('comparison-image'), $('comparison-boxes'));
+      text('comparison-title', `Comparison · ${checkpointLabels.get(model)}`);
+      const count = result.detections.length;
+      text('comparison-status', count === 1 ? '1 defect detected.' : count ? `${count} defects detected.` : 'No defects detected.');
+    } catch {
+      if (controller.signal.aborted || !inspectionView.open || comparisonInspection !== original) return;
+      text('comparison-status', 'The comparison failed. Try again.');
+      comparisonSelect.disabled = false;
+      comparisonButton.disabled = false;
+    } finally {
+      if (comparisonRequest === controller) comparisonRequest = null;
+    }
+  });
+
   $('enlarge').addEventListener('click', () => openInspection(history.at(-1)));
   inspectionView.addEventListener('click', event => {
     if (event.target === inspectionView) inspectionView.close();
+  });
+  inspectionView.addEventListener('close', () => {
+    if (inspectionView.open) return;
+    comparisonRequest?.abort();
+    comparisonRequest = null;
+    comparisonInspection = null;
   });
   init();
 })();

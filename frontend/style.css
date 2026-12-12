@@ -20,3 +20,97 @@
 button.history-row{width:100%;cursor:pointer}
 button.history-row:hover,button.history-row:focus-visible{background:#eef5ff}
 #inspection-view form{display:flex;justify-content:space-between;align-items:center}
+
+.checkpoint-control {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.checkpoint-control[hidden] {
+  display: none;
+}
+
+.checkpoint-control select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.comparison-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.comparison-controls[hidden] {
+  display: none;
+}
+
+.comparison-controls label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.comparison-controls select {
+  max-width: 100%;
+  padding: 6px;
+  font: inherit;
+}
+
+#comparison-status {
+  flex-basis: 100%;
+  min-height: 1.2em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.inspection-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.inspection-panel[hidden] {
+  display: none;
+}
+
+.inspection-panel h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+#inspection-view.comparing {
+  width: min(94vw, 1120px);
+  max-height: 94vh;
+}
+
+.comparing .inspection-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.comparing .inspection-frame {
+  width: 100%;
+  height: auto;
+  flex: 1;
+  aspect-ratio: 1;
+  max-height: 68vh;
+  background: #edf3f9;
+}

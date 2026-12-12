@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .inference import Engine
+from .inference import DEFAULT_YOLO_CHECKPOINT, Engine
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE_TYPES = {'.png', '.jpg', '.jpeg', '.bmp', '.webp'}
@@ -34,7 +34,15 @@ def create_app(root=ROOT):
     baseline = specs['baseline']
     if 'STEEL_MODE' in os.environ:
         baseline['mode'] = {'mock': 'mock', 'real': baseline['mode'] if baseline['mode'] != 'mock' else 'torch'}[os.environ['STEEL_MODE']]
-    engines = {name: Engine(spec, root) for name, spec in specs.items()}
+    engines = {'baseline': Engine(baseline, root)}
+    for name, spec in specs.items():
+        if name == 'baseline':
+            continue
+        if spec['mode'] == 'yolo':
+            checkpoint = root / spec.get('checkpoint', DEFAULT_YOLO_CHECKPOINT)
+            if os.getenv('STEEL_MODE') == 'mock' or not checkpoint.is_file():
+                continue
+        engines[name] = Engine(spec, root)
     lock = Lock()
 
     demo_dir = (root / 'frontend' / 'assets').resolve()
@@ -63,7 +71,8 @@ def create_app(root=ROOT):
     def health():
         return {'mode': dashboard_mode(engines['baseline']), 'sample_count': len(samples),
                 'demo_images': demo, 'models': [
-                    {'id': name, 'mode': engine.mode, 'classes': engine.classes}
+                    {'id': name, 'label': specs[name].get('label', name),
+                     'mode': engine.mode, 'classes': engine.classes}
                     for name, engine in engines.items()]}
 
     @app.get('/api/samples')

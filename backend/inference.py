@@ -3,6 +3,8 @@ import importlib, time, hashlib
 from pathlib import Path
 from PIL import Image
 
+DEFAULT_YOLO_CHECKPOINT = 'runs/yolo11n_baseline/weights/best.pt'
+
 class Engine:
     def __init__(self, config, root):
         self.config = config
@@ -10,9 +12,7 @@ class Engine:
         if self.mode == 'yolo':
             from ultralytics import YOLO
 
-            checkpoint = root / config.get(
-                'checkpoint', 'runs/yolo11n_no_mosaic_no_hsv_50ep/weights/best.pt'
-            )
+            checkpoint = root / config.get('checkpoint', DEFAULT_YOLO_CHECKPOINT)
             if not checkpoint.is_file():
                 raise FileNotFoundError(checkpoint)
             self.model = YOLO(checkpoint, task='detect')

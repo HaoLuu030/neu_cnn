@@ -3,7 +3,8 @@
   "models": {
     "baseline": {
       "mode": "yolo",
-      "checkpoint": "runs/yolo11n_no_mosaic_no_hsv_50ep/weights/best.pt",
+      "label": "YOLO11n baseline",
+      "checkpoint": "runs/yolo11n_baseline/weights/best.pt",
       "classes": [
         "crazing",
         "inclusion",
@@ -12,6 +13,16 @@
         "rolled-in_scale",
         "scratches"
       ]
+    },
+    "yolo11n_no_mosaic_no_hsv": {
+      "mode": "yolo",
+      "label": "YOLO11n · No mosaic or HSV jitter",
+      "checkpoint": "runs/yolo11n_no_mosaic_no_hsv_50ep/weights/best.pt"
+    },
+    "yolo11s": {
+      "mode": "yolo",
+      "label": "YOLO11s · Default augmentation",
+      "checkpoint": "runs/yolo11s_yolov11s/weights/best.pt"
     }
   }
 }
